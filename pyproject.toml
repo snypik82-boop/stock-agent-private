@@ -1,0 +1,12 @@
+[build-system]
+requires = []
+build-backend = "setuptools.build_meta:__legacy__"
+
+[project]
+name = "stock-agent"
+version = "0.1.0"
+description = "Read-only stock data access for the stock agent"
+requires-python = ">=3.10"
+
+[tool.unittest]
+testpaths = ["tests"]
