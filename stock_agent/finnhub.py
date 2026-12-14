@@ -11,7 +11,8 @@ import os
 import re
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from typing import Any, Callable, Mapping
 from urllib.error import HTTPError, URLError
@@ -27,13 +28,22 @@ SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.:-]{0,19}$")
 class FinnhubError(Exception):
     """Base class for expected Finnhub client failures."""
 
+    failure_classification = "unknown"
+    fallback_allowed = False
+
 
 class FinnhubConfigError(FinnhubError):
     """Raised when the required API configuration is missing or invalid."""
 
+    failure_classification = "unavailable"
+    fallback_allowed = True
+
 
 class FinnhubTransportError(FinnhubError):
     """Raised when the Finnhub request could not reach the service."""
+
+    failure_classification = "unavailable"
+    fallback_allowed = True
 
 
 class FinnhubHTTPError(FinnhubError):
@@ -42,6 +52,19 @@ class FinnhubHTTPError(FinnhubError):
     def __init__(self, status_code: int, detail: str, retry_after: float | None = None):
         self.status_code = status_code
         self.retry_after = retry_after
+        if status_code in {401, 403}:
+            self.failure_classification = "access_denied"
+        elif status_code == 429:
+            self.failure_classification = "rate_limit"
+        elif status_code >= 500:
+            self.failure_classification = "unavailable"
+        else:
+            self.failure_classification = "http_error"
+        self.fallback_allowed = self.failure_classification in {
+            "access_denied",
+            "rate_limit",
+            "unavailable",
+        }
         super().__init__(f"Finnhub HTTP {status_code}: {detail}")
 
 
@@ -51,6 +74,15 @@ class FinnhubRateLimitError(FinnhubHTTPError):
 
 class FinnhubAPIError(FinnhubError):
     """Raised when Finnhub returns an application-level error."""
+
+    failure_classification = "api_error"
+
+
+class FinnhubNoDataError(FinnhubAPIError):
+    """Raised when Finnhub has no history for the requested range."""
+
+    failure_classification = "unavailable"
+    fallback_allowed = True
 
 
 @dataclass(frozen=True)
@@ -70,6 +102,10 @@ class Quote:
     open: float | None
     previous_close: float | None
     timestamp: int | None
+    source: str = "finnhub"
+    retrieved_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp_timezone: str = "UTC"
+    freshness: str = "latest_quote"
 
 
 @dataclass(frozen=True)
@@ -80,6 +116,7 @@ class Candle:
     low: float | None
     close: float | None
     volume: float | None
+    timestamp_timezone: str = "UTC"
 
 
 @dataclass(frozen=True)
@@ -87,6 +124,10 @@ class Candles:
     symbol: str
     resolution: str
     candles: tuple[Candle, ...]
+    source: str = "finnhub"
+    retrieved_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    price_basis: str = "provider_defined"
+    freshness: str = "historical_candle"
 
 
 def _redact(value: object, api_key: str | None = None) -> str:
@@ -186,7 +227,7 @@ class FinnhubClient:
             },
         )
         if payload.get("s") == "no_data":
-            raise FinnhubAPIError("Finnhub returned no candle data for the requested range")
+            raise FinnhubNoDataError("Finnhub returned no candle data for the requested range")
         if payload.get("s") != "ok":
             raise FinnhubAPIError("Finnhub candle response was not successful")
 
@@ -215,6 +256,7 @@ class FinnhubClient:
             symbol=normalized_symbol,
             resolution=normalized_resolution,
             candles=candles,
+            retrieved_at=datetime.now(timezone.utc),
         )
 
     def _validate_symbol(self, symbol: str) -> str:

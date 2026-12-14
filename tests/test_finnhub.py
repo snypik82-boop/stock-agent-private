@@ -1,14 +1,16 @@
 import io
 import json
 import unittest
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 
 from stock_agent.finnhub import (
     FinnhubAPIError,
     FinnhubClient,
     FinnhubConfigError,
+    FinnhubNoDataError,
     FinnhubRateLimitError,
+    FinnhubTransportError,
 )
 
 
@@ -49,6 +51,9 @@ class FinnhubClientTests(unittest.TestCase):
 
         self.assertEqual(quote.symbol, "AAPL")
         self.assertEqual(quote.current, 101.25)
+        self.assertEqual(quote.source, "finnhub")
+        self.assertEqual(quote.timestamp_timezone, "UTC")
+        self.assertIsNotNone(quote.retrieved_at.tzinfo)
         query = parse_qs(urlparse(requests[0].full_url).query)
         self.assertEqual(query["symbol"], ["AAPL"])
         self.assertEqual(query["token"], ["test-secret"])
@@ -65,6 +70,36 @@ class FinnhubClientTests(unittest.TestCase):
         self.assertEqual(candles.symbol, "MSFT")
         self.assertEqual(candles.resolution, "D")
         self.assertEqual(candles.candles[1].close, 3.0)
+        self.assertEqual(candles.price_basis, "provider_defined")
+        self.assertEqual(candles.candles[0].timestamp_timezone, "UTC")
+
+    def test_invalid_symbol_is_rejected_before_request(self):
+        client = FinnhubClient(api_key="test-secret", opener=lambda *args, **kwargs: None)
+
+        with self.assertRaises(ValueError):
+            client.get_quote("AAPL/INVALID")
+
+    def test_no_data_is_classified_as_fallback_eligible(self):
+        client = FinnhubClient(
+            api_key="test-secret",
+            opener=lambda request, timeout: FakeResponse({"s": "no_data"}),
+        )
+
+        with self.assertRaises(FinnhubNoDataError) as context:
+            client.get_candles("AAPL", "D", 1, 2)
+        self.assertEqual(context.exception.failure_classification, "unavailable")
+        self.assertTrue(context.exception.fallback_allowed)
+
+    def test_transport_error_is_classified_as_unavailable(self):
+        def opener(request, timeout):
+            raise URLError("offline")
+
+        client = FinnhubClient(api_key="test-secret", opener=opener)
+
+        with self.assertRaises(FinnhubTransportError) as context:
+            client.get_quote("AAPL")
+        self.assertEqual(context.exception.failure_classification, "unavailable")
+        self.assertTrue(context.exception.fallback_allowed)
 
     def test_api_error_is_exposed_without_the_api_key(self):
         def opener(request, timeout):

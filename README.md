@@ -22,6 +22,32 @@ semantics; Alpha Vantage daily results are labeled `unadjusted` and preserve the
 provider's session dates without fabricating intraday timestamps. Callers must
 not compare or combine the two price bases without explicit normalization.
 
+## Provider policy and data contract
+
+Finnhub is the first source for health checks, quotes, and historical candles.
+The current Finnhub plan may deny historical-candle access; the router then uses
+Alpha Vantage's `TIME_SERIES_DAILY` endpoint as the explicit EOD fallback. The
+fallback is used only for classified access-denied, rate-limit, or unavailable
+failures. Malformed or otherwise unclassified primary responses fail closed as
+`HistoricalDataUnavailable` rather than silently switching sources.
+
+All normalized results retain provenance and timing metadata:
+
+- quotes and candle collections include `source`, UTC `retrieved_at`, freshness,
+  and price-basis metadata;
+- each historical bar retains its session date, optional timestamp, and
+  timestamp timezone; Alpha Vantage session-date bars intentionally have no
+  fabricated timestamp;
+- historical series include `source`, `price_basis`, `timestamp_semantics`,
+  `retrieved_at`, `freshness`, caveats, and any fallback reason;
+- `HistoricalSeries.is_stale(max_age=...)` lets callers reject old data before
+  calculating technical signals.
+
+If both providers fail, the router raises `HistoricalDataUnavailable`; no
+technical signals should be calculated from that result. ValuEdge is not a
+runtime provider in this package because no cloud-accessible endpoint or
+credential binding is configured.
+
 Run the tests with:
 
 ```sh
