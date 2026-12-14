@@ -1,9 +1,9 @@
 import unittest
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 import json
 
 from stock_agent.alpha_vantage import AlphaVantageClient
-from stock_agent.finnhub import FinnhubHTTPError
+from stock_agent.finnhub import FinnhubAPIError, FinnhubHTTPError
 from stock_agent.history import (
     HistoricalBar,
     HistoricalDataRouter,
@@ -55,7 +55,49 @@ class HistoryRouterTests(unittest.TestCase):
 
         self.assertEqual(result.source, "alpha_vantage")
         self.assertIn("Finnhub history was unavailable", result.fallback_reason)
+        self.assertIn("access_denied", result.fallback_reason)
         self.assertEqual(len(result.bars), 1)
+
+    def test_router_does_not_fallback_for_unclassified_primary_error(self):
+        class Primary:
+            def get_history(self, symbol, from_date, to_date):
+                raise FinnhubAPIError("malformed response")
+
+        class Fallback:
+            def get_history(self, symbol, from_date, to_date):
+                raise AssertionError("fallback must not be called")
+
+        with self.assertRaises(HistoricalDataUnavailable) as context:
+            HistoricalDataRouter(Primary(), Fallback()).get_history(
+                "AAPL", date(2026, 12, 12), date(2026, 12, 12)
+            )
+
+        self.assertIsInstance(context.exception.primary_error, FinnhubAPIError)
+        self.assertIn("api_error", str(context.exception))
+
+    def test_series_reports_staleness_from_retrieval_time(self):
+        result = HistoricalSeries(
+            symbol="AAPL",
+            bars=(),
+            source="alpha_vantage",
+            price_basis="unadjusted",
+            timestamp_semantics="provider_session_date",
+            retrieved_at=datetime(2026, 12, 12, tzinfo=timezone.utc),
+            freshness="daily_eod",
+        )
+
+        self.assertTrue(
+            result.is_stale(
+                max_age=timedelta(days=1),
+                now=datetime(2026, 12, 14, tzinfo=timezone.utc),
+            )
+        )
+        self.assertFalse(
+            result.is_stale(
+                max_age=timedelta(days=3),
+                now=datetime(2026, 12, 14, tzinfo=timezone.utc),
+            )
+        )
 
     def test_successful_primary_does_not_call_fallback(self):
         class Primary:

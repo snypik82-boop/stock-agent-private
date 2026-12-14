@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from datetime import date
+from datetime import date, datetime, timezone
 from typing import Any, Callable, Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -90,6 +90,7 @@ class AlphaVantageClient:
                 "outputsize": self._outputsize,
             }
         )
+        retrieved_at = datetime.now(timezone.utc)
         series_payload = payload.get("Time Series (Daily)")
         if not isinstance(series_payload, dict):
             raise AlphaVantageAPIError("Alpha Vantage daily series was missing")
@@ -116,6 +117,7 @@ class AlphaVantageClient:
                         low=float(values["3. low"]),
                         close=float(values["4. close"]),
                         volume=float(values["5. volume"]),
+                        timestamp_timezone=None,
                     )
                 )
             except (KeyError, TypeError, ValueError) as exc:
@@ -134,6 +136,8 @@ class AlphaVantageClient:
                 "TIME_SERIES_DAILY provides unadjusted daily OHLCV data.",
                 "Alpha Vantage supplies session dates, not intraday timestamps; no timestamp was fabricated.",
             ),
+            retrieved_at=retrieved_at,
+            freshness="daily_eod",
         )
 
     def get_history(self, symbol: str, from_date: date, to_date: date) -> HistoricalSeries:
