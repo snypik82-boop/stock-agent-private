@@ -1,5 +1,5 @@
 __pycache__/
 *.py[cod]
-.venv/
-venv/
-.pytest_cache/
+.DS_Store
+data/
+.stock-agent-env
