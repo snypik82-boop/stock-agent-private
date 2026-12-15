@@ -63,6 +63,7 @@ from .scan_runner import (
     ScanRunner,
     ScanRunnerError,
 )
+from .watchlist import CuratedWatchlist, WatchlistConfigError, load_curated_watchlist
 
 __all__ = [
     "Candle",
@@ -118,4 +119,7 @@ __all__ = [
     "ScanRunResult",
     "ScanRunner",
     "ScanRunnerError",
+    "CuratedWatchlist",
+    "WatchlistConfigError",
+    "load_curated_watchlist",
 ]
