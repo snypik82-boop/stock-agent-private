@@ -30,6 +30,21 @@ from .history import (
     HistoricalDataUnavailable,
     HistoricalSeries,
 )
+from .signals import (
+    SignalDataUnavailable,
+    SignalError,
+    SignalInputError,
+    SignalSnapshot,
+    calculate_signal_snapshot,
+)
+from .recommendations import (
+    Recommendation,
+    RecommendationError,
+    RecommendationExclusion,
+    RecommendationInputError,
+    RecommendationPolicy,
+    RecommendationResult,
+)
 
 __all__ = [
     "Candle",
@@ -56,4 +71,15 @@ __all__ = [
     "HistoricalDataRouter",
     "HistoricalDataUnavailable",
     "HistoricalSeries",
+    "SignalDataUnavailable",
+    "SignalError",
+    "SignalInputError",
+    "SignalSnapshot",
+    "calculate_signal_snapshot",
+    "Recommendation",
+    "RecommendationError",
+    "RecommendationExclusion",
+    "RecommendationInputError",
+    "RecommendationPolicy",
+    "RecommendationResult",
 ]

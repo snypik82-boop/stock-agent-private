@@ -48,6 +48,47 @@ technical signals should be calculated from that result. ValuEdge is not a
 runtime provider in this package because no cloud-accessible endpoint or
 credential binding is configured.
 
+## Signal snapshots
+
+`calculate_signal_snapshot` consumes a single normalized `HistoricalSeries` and
+produces a read-only `SignalSnapshot` containing:
+
+- fast and slow simple moving averages for descriptive trend context;
+- RSI for descriptive momentum context;
+- ATR and ATR percentage for descriptive volatility context;
+- source, retrieval time, bar date, price basis, timestamp semantics, and
+  caveats copied from the input series.
+
+The default windows are 20 bars, 50 bars, 14 RSI periods, and 14 ATR periods.
+Stale or empty history raises `SignalDataUnavailable`; malformed OHLCV data
+raises `SignalInputError`. Fresh history with too few bars returns
+`status="insufficient_data"` and `ready=False`. The module deliberately does
+not create recommendations, orders, position sizes, or broker actions.
+
+## Recommendation policy
+
+`RecommendationPolicy` ranks ready signal snapshots for `short`, `medium`, or
+`long` horizons. Its balanced profile uses horizon-specific weights for trend,
+momentum, and volatility. It is explicitly long-only: bearish candidates are
+excluded, insufficient snapshots are excluded, and unsupported indicator labels
+fail closed rather than being scored.
+
+The policy returns five recommendations by default and never more than ten.
+Each result includes a bounded score, rationale, provider citation, retrieval
+time, price basis, and caveats. An empty eligible set returns
+`status="no_eligible_candidates"`; it never fabricates a pick. No valuation,
+social, broker, or trading data is used.
+
+## Alpha Vantage request controls
+
+`AlphaVantageClient` caches identical history requests in memory for 15 minutes
+and spaces distinct provider requests by 12 seconds by default. This reduces
+duplicate calls and stays within common free-tier per-minute limits. Both values
+are configurable with `cache_ttl_seconds` and `min_interval_seconds`; tests can
+inject `sleep` and `monotonic` implementations. `force_refresh=True` bypasses
+the cache but still honors throttling. The cache is process-local and is not a
+replacement for the provider's daily quota.
+
 Run the tests with:
 
 ```sh
