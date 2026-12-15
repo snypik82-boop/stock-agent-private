@@ -34,6 +34,8 @@ class UniverseMember:
     country: str
     exchange: str
     name: str | None = None
+    sector: str | None = None
+    exposure_group: str | None = None
     is_active: bool = True
     is_tradable: bool = True
     average_daily_dollar_volume: float | None = None
@@ -128,6 +130,8 @@ def build_candidate_universe(
             country=member.country.upper(),
             exchange=member.exchange.upper(),
             name=member.name,
+            sector=member.sector,
+            exposure_group=member.exposure_group,
             is_active=member.is_active,
             is_tradable=member.is_tradable,
             average_daily_dollar_volume=member.average_daily_dollar_volume,
