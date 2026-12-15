@@ -125,6 +125,11 @@ Both values are configurable. The current deployment should pass
 `AlphaVantageClient` directly for historical scans while Finnhub candle access
 remains unavailable.
 
+`latest_completed_session` avoids requesting the current session before the
+configured end-of-day readiness time and skips weekends and US full-day market
+holidays. The default market timezone is `America/New_York` and the default
+readiness time is 18:00 local time.
+
 ## Operational daily scanner
 
 The repository includes a versioned 50-stock watchlist at
@@ -151,6 +156,42 @@ python3 -m stock_agent.cli scan
 For a durable deployment, point the command at a persistent mount or set
 `STOCK_AGENT_DB_PATH`. The quota settings can be configured with
 `STOCK_AGENT_ALPHA_DAILY_LIMIT` and `STOCK_AGENT_QUOTA_TIMEZONE`.
+
+The combined workflow scans and writes a coverage-aware report:
+
+```sh
+export STOCK_AGENT_DB_PATH="/Users/oleg.freger/Library/Application Support/StockAgent/history.db"
+export STOCK_AGENT_REPORT_DIR="/Users/oleg.freger/Library/Application Support/StockAgent/reports"
+python3 -m stock_agent.cli daily
+```
+
+Report-only mode never makes provider calls:
+
+```sh
+python3 -m stock_agent.cli report --run-date 2026-12-14
+```
+
+Reports are marked `ready`, `degraded`, or `blocked` based on fresh-history
+coverage. Recommendations are not presented as a complete-universe result when
+coverage is below the configured threshold. JSON and Markdown files are written
+atomically to the report directory.
+
+## Local macOS scheduling
+
+The `ops/` directory contains templates for a local `launchd` job. Copy the
+shell wrapper and plist to the application-data directory, replace each
+`REPLACE_ME` path, and create a protected environment file outside the
+repository:
+
+```sh
+mkdir -p "/Users/oleg.freger/Library/Application Support/StockAgent"
+chmod 600 "/Users/oleg.freger/.stock-agent-env"
+launchctl bootstrap "gui/$(id -u)" "/Users/oleg.freger/Library/LaunchAgents/com.stockagent.daily.plist"
+```
+
+The environment file should contain the local `ALPHAVANTAGE_API_KEY` export and
+must not be committed. The scheduler runs at 19:00 local time; the Mac must be
+awake and connected for the job to run.
 
 The command emits machine-readable JSON. Exit code `0` means the run completed
 or had no trading-day work; exit code `1` means a partial or failed scan that a

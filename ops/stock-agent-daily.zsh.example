@@ -1,0 +1,19 @@
+#!/bin/zsh
+
+set -euo pipefail
+
+REPOSITORY_DIR="/Users/REPLACE_ME/Documents/ChatGPT/Exchange"
+ENV_FILE="/Users/REPLACE_ME/.stock-agent-env"
+PYTHON_BIN="/usr/bin/python3"
+
+if [[ ! -r "$ENV_FILE" ]]; then
+  print -u2 "Missing protected environment file: $ENV_FILE"
+  exit 2
+fi
+
+source "$ENV_FILE"
+export STOCK_AGENT_DB_PATH="/Users/REPLACE_ME/Library/Application Support/StockAgent/history.db"
+export STOCK_AGENT_REPORT_DIR="/Users/REPLACE_ME/Library/Application Support/StockAgent/reports"
+
+cd "$REPOSITORY_DIR"
+exec "$PYTHON_BIN" -m stock_agent.cli daily
