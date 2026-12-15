@@ -111,9 +111,14 @@ local.
 `RotatingScanPlanner` turns a universe snapshot into deterministic business-day
 batches. With 50 symbols and a 20-request daily budget, it produces three
 sector-distributed batches of 17, 17, and 16 symbols. Weekends produce an empty
-plan and do not consume quota. The planner only schedules work; a future runner
-must fetch each batch, save successful series to `SQLiteHistoryStore`, and let
-the signal layer reject data outside its freshness window.
+plan and do not consume quota.
+
+`ScanRunner` executes one plan sequentially, using a configured historical
+provider, persistent scan state, and a SQLite lease. It skips symbols whose
+latest stored bar is current, defers symbols in retry backoff, stops on provider
+rate limits, records failures without secrets, and saves successful series
+atomically. The current deployment should pass `AlphaVantageClient` directly
+for historical scans while Finnhub candle access remains unavailable.
 
 Run the tests with:
 

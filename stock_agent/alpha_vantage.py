@@ -25,13 +25,19 @@ SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.:-]{0,19}$")
 class AlphaVantageError(Exception):
     """Base class for expected Alpha Vantage failures."""
 
+    failure_classification = "unknown"
+
 
 class AlphaVantageConfigError(AlphaVantageError):
     """Raised when the Alpha Vantage key is missing."""
 
+    failure_classification = "unavailable"
+
 
 class AlphaVantageTransportError(AlphaVantageError):
     """Raised when Alpha Vantage could not be reached."""
+
+    failure_classification = "unavailable"
 
 
 class AlphaVantageHTTPError(AlphaVantageError):
@@ -39,15 +45,20 @@ class AlphaVantageHTTPError(AlphaVantageError):
 
     def __init__(self, status_code: int, detail: str):
         self.status_code = status_code
+        self.failure_classification = "unavailable" if status_code >= 500 else "http_error"
         super().__init__(f"Alpha Vantage HTTP {status_code}: {detail}")
 
 
 class AlphaVantageRateLimitError(AlphaVantageError):
     """Raised when Alpha Vantage reports a rate or entitlement limit."""
 
+    failure_classification = "rate_limit"
+
 
 class AlphaVantageAPIError(AlphaVantageError):
     """Raised when Alpha Vantage returns an application-level error."""
+
+    failure_classification = "api_error"
 
 
 class AlphaVantageClient:

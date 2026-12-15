@@ -77,6 +77,28 @@ class SQLiteHistoryStoreTests(unittest.TestCase):
 
             self.assertEqual(tuple(store.load_many(["AAPL", "MSFT"])), ("AAPL",))
 
+    def test_scan_state_and_lock_are_persisted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteHistoryStore(Path(directory) / "history.db")
+            now = datetime(2026, 12, 14, tzinfo=timezone.utc)
+            store.start_scan("run-1", date(2026, 12, 14), now)
+            store.record_attempt(
+                "run-1",
+                "AAPL",
+                attempted_at=now,
+                status="success",
+                source="alpha_vantage",
+                latest_bar_date=date(2026, 12, 12),
+            )
+            self.assertTrue(store.acquire_scan_lock("owner-1", now))
+            self.assertFalse(store.acquire_scan_lock("owner-2", now))
+            store.release_scan_lock("owner-1")
+            self.assertTrue(store.acquire_scan_lock("owner-2", now))
+
+            state = store.get_scan_states(["AAPL"])["AAPL"]
+            self.assertEqual(state.last_bar_date, date(2026, 12, 12))
+            self.assertEqual(state.last_source, "alpha_vantage")
+
 
 if __name__ == "__main__":
     unittest.main()

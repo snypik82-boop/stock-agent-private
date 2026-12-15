@@ -54,8 +54,15 @@ from .universe import (
     UniverseSnapshot,
     build_candidate_universe,
 )
-from .history_store import HistoryStoreError, SQLiteHistoryStore
+from .history_store import HistoryStoreError, SQLiteHistoryStore, ScanState
 from .scan_planner import RotatingScanPlanner, ScanPlan, ScanPlannerError
+from .scan_runner import (
+    ScanAlreadyRunning,
+    ScanFailure,
+    ScanRunResult,
+    ScanRunner,
+    ScanRunnerError,
+)
 
 __all__ = [
     "Candle",
@@ -102,7 +109,13 @@ __all__ = [
     "build_candidate_universe",
     "HistoryStoreError",
     "SQLiteHistoryStore",
+    "ScanState",
     "RotatingScanPlanner",
     "ScanPlan",
     "ScanPlannerError",
+    "ScanAlreadyRunning",
+    "ScanFailure",
+    "ScanRunResult",
+    "ScanRunner",
+    "ScanRunnerError",
 ]
