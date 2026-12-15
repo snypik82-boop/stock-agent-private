@@ -120,6 +120,35 @@ rate limits, records failures without secrets, and saves successful series
 atomically. The current deployment should pass `AlphaVantageClient` directly
 for historical scans while Finnhub candle access remains unavailable.
 
+## Operational daily scanner
+
+The repository includes a versioned 50-stock watchlist at
+`config/watchlist.json`. It contains sector labels and a five-business-day
+membership-review cadence. Membership is intentionally curated and must be
+reviewed by a human; the scanner does not infer a complete market listing or
+silently add symbols.
+
+The scanner can be run through the package entrypoint or directly from a
+checkout. A dry run never needs an API key and never writes the database:
+
+```sh
+python3 -m stock_agent.cli scan --run-date 2026-12-14 --dry-run
+```
+
+An operational run uses `ALPHAVANTAGE_API_KEY`, stores normalized history in
+`data/history.db`, and refreshes one batch of at most 20 symbols:
+
+```sh
+export ALPHAVANTAGE_API_KEY="..."
+python3 -m stock_agent.cli scan
+```
+
+The command emits machine-readable JSON. Exit code `0` means the run completed
+or had no trading-day work; exit code `1` means a partial or failed scan that a
+scheduler should alert on; exit code `2` means invalid configuration or a local
+runtime error. A scheduler should invoke this command once per weekday and
+retain the SQLite database between runs. Weekends produce a no-op plan.
+
 Run the tests with:
 
 ```sh

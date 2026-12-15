@@ -8,5 +8,8 @@ version = "0.1.0"
 description = "Read-only stock data access for the stock agent"
 requires-python = ">=3.10"
 
+[project.scripts]
+stock-agent = "stock_agent.cli:main"
+
 [tool.unittest]
 testpaths = ["tests"]
