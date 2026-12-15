@@ -89,6 +89,17 @@ inject `sleep` and `monotonic` implementations. `force_refresh=True` bypasses
 the cache but still honors throttling. The cache is process-local and is not a
 replacement for the provider's daily quota.
 
+## Candidate universe
+
+`build_candidate_universe` screens an explicitly supplied list of US
+`UniverseMember` records. It supports stock/ETF type filters, country and
+exchange filters, active/tradable requirements, optional minimum average daily
+dollar volume, explicit exclusions, and a deterministic size limit.
+
+The package does not fabricate a complete market listing or liquidity values.
+An empty input produces an empty snapshot with caveats, so callers must connect
+an authoritative listing source before requesting broad-market recommendations.
+
 Run the tests with:
 
 ```sh

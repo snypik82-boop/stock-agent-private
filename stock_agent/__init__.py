@@ -45,6 +45,15 @@ from .recommendations import (
     RecommendationPolicy,
     RecommendationResult,
 )
+from .universe import (
+    UniverseCriteria,
+    UniverseError,
+    UniverseExclusion,
+    UniverseInputError,
+    UniverseMember,
+    UniverseSnapshot,
+    build_candidate_universe,
+)
 
 __all__ = [
     "Candle",
@@ -82,4 +91,11 @@ __all__ = [
     "RecommendationInputError",
     "RecommendationPolicy",
     "RecommendationResult",
+    "UniverseCriteria",
+    "UniverseError",
+    "UniverseExclusion",
+    "UniverseInputError",
+    "UniverseMember",
+    "UniverseSnapshot",
+    "build_candidate_universe",
 ]
