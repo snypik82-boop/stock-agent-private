@@ -117,8 +117,13 @@ plan and do not consume quota.
 provider, persistent scan state, and a SQLite lease. It skips symbols whose
 latest stored bar is current, defers symbols in retry backoff, stops on provider
 rate limits, records failures without secrets, and saves successful series
-atomically. The current deployment should pass `AlphaVantageClient` directly
-for historical scans while Finnhub candle access remains unavailable.
+atomically. Its persistent provider-quota ledger reserves each request before
+the network call, so repeated runs and process restarts cannot bypass the
+configured daily cap. The default operational Alpha Vantage cap is 18 requests
+per quota period, with the quota period interpreted in `America/New_York`.
+Both values are configurable. The current deployment should pass
+`AlphaVantageClient` directly for historical scans while Finnhub candle access
+remains unavailable.
 
 ## Operational daily scanner
 
@@ -136,12 +141,16 @@ python3 -m stock_agent.cli scan --run-date 2026-12-14 --dry-run
 ```
 
 An operational run uses `ALPHAVANTAGE_API_KEY`, stores normalized history in
-`data/history.db`, and refreshes one batch of at most 20 symbols:
+`data/history.db` by default, and refreshes one batch of at most 17 symbols:
 
 ```sh
 export ALPHAVANTAGE_API_KEY="..."
 python3 -m stock_agent.cli scan
 ```
+
+For a durable deployment, point the command at a persistent mount or set
+`STOCK_AGENT_DB_PATH`. The quota settings can be configured with
+`STOCK_AGENT_ALPHA_DAILY_LIMIT` and `STOCK_AGENT_QUOTA_TIMEZONE`.
 
 The command emits machine-readable JSON. Exit code `0` means the run completed
 or had no trading-day work; exit code `1` means a partial or failed scan that a

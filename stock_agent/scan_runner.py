@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from .history import HistoricalProvider
 from .history_store import SQLiteHistoryStore
+from .quota import DEFAULT_ALPHA_VANTAGE_DAILY_LIMIT, ProviderQuotaPolicy
 from .scan_planner import ScanPlan
 
 
@@ -56,9 +57,10 @@ class ScanRunner:
         store: SQLiteHistoryStore,
         *,
         history_window_days: int = 180,
-        max_daily_requests: int = 20,
+        max_daily_requests: int = DEFAULT_ALPHA_VANTAGE_DAILY_LIMIT,
         retry_delay: timedelta = timedelta(days=1),
         lease_seconds: int = 3600,
+        quota_policy: ProviderQuotaPolicy | None = None,
         expected_bar_date: Callable[[date], date] | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
@@ -76,6 +78,7 @@ class ScanRunner:
         self._max_daily_requests = max_daily_requests
         self._retry_delay = retry_delay
         self._lease_seconds = lease_seconds
+        self._quota_policy = quota_policy or ProviderQuotaPolicy(daily_limit=max_daily_requests)
         self._expected_bar_date = expected_bar_date or _latest_weekday
         self._clock = clock or (lambda: datetime.now(timezone.utc))
 
@@ -141,6 +144,25 @@ class ScanRunner:
                     continue
                 if request_count >= min(plan.request_budget, self._max_daily_requests):
                     deferred.extend(requested_symbols[index:])
+                    break
+
+                request_time = self._clock()
+                quota_period = self._quota_policy.quota_period(request_time)
+                if not self._store.reserve_provider_request(
+                    self._quota_policy.provider,
+                    quota_period,
+                    now=request_time,
+                    daily_limit=self._quota_policy.daily_limit,
+                ):
+                    deferred.extend(requested_symbols[index:])
+                    self._store.record_attempt(
+                        run_id,
+                        symbol,
+                        attempted_at=request_time,
+                        status="deferred",
+                        error_type="ProviderQuotaExhausted",
+                        error_classification="rate_limit",
+                    )
                     break
 
                 request_count += 1

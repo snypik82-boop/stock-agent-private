@@ -2,12 +2,44 @@ import tempfile
 import unittest
 from datetime import date, datetime, timezone
 from pathlib import Path
+import sqlite3
 
 from stock_agent.history import HistoricalBar, HistoricalSeries
 from stock_agent.history_store import SQLiteHistoryStore
 
 
 class SQLiteHistoryStoreTests(unittest.TestCase):
+    def test_schema_version_and_provider_usage_are_persisted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "history.db"
+            now = datetime(2026, 12, 14, 19, 0, tzinfo=timezone.utc)
+            store = SQLiteHistoryStore(path)
+
+            self.assertEqual(store.schema_version, 2)
+            self.assertTrue(store.reserve_provider_request("alpha_vantage", "2026-12-14", now=now, daily_limit=2))
+            self.assertTrue(store.reserve_provider_request("alpha_vantage", "2026-12-14", now=now, daily_limit=2))
+            self.assertFalse(store.reserve_provider_request("alpha_vantage", "2026-12-14", now=now, daily_limit=2))
+
+            reopened = SQLiteHistoryStore(path)
+            usage = reopened.get_provider_usage("alpha_vantage", "2026-12-14")
+            self.assertEqual(usage.request_count, 2)
+            self.assertEqual(usage.daily_limit, 2)
+
+    def test_pre_versioned_database_is_migrated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "history.db"
+            with sqlite3.connect(path) as connection:
+                connection.execute(
+                    "CREATE TABLE history_series (symbol TEXT, source TEXT, retrieved_at TEXT, "
+                    "price_basis TEXT, timestamp_semantics TEXT, freshness TEXT, caveats TEXT, "
+                    "fallback_reason TEXT, PRIMARY KEY(symbol, source))"
+                )
+
+            store = SQLiteHistoryStore(path)
+
+            self.assertEqual(store.schema_version, 2)
+            self.assertIsNone(store.get_provider_usage("alpha_vantage", "2026-12-14"))
+
     def test_round_trip_preserves_metadata_and_bars(self):
         with tempfile.TemporaryDirectory() as directory:
             store = SQLiteHistoryStore(Path(directory) / "history.db")

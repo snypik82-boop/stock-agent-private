@@ -15,6 +15,9 @@ class HistoryStoreError(Exception):
     """Raised when normalized history cannot be persisted or loaded."""
 
 
+CURRENT_SCHEMA_VERSION = 2
+
+
 @dataclass(frozen=True)
 class ScanState:
     symbol: str
@@ -24,6 +27,15 @@ class ScanState:
     last_failure_classification: str | None
     next_retry_at: datetime | None
     last_source: str | None
+
+
+@dataclass(frozen=True)
+class ProviderUsage:
+    provider: str
+    quota_period: str
+    request_count: int
+    daily_limit: int
+    updated_at: datetime
 
 
 class SQLiteHistoryStore:
@@ -386,6 +398,94 @@ class SQLiteHistoryStore:
         except sqlite3.Error as exc:
             raise HistoryStoreError("could not release scan lock") from exc
 
+    def reserve_provider_request(
+        self,
+        provider: str,
+        quota_period: str,
+        *,
+        now: datetime,
+        daily_limit: int,
+    ) -> bool:
+        """Atomically reserve one provider request for a quota period.
+
+        The reservation is deliberately made before the network call. Failed
+        provider requests therefore still consume budget, matching provider
+        quota behavior and preventing retries from bypassing the cap.
+        """
+
+        if not provider.strip() or not quota_period.strip():
+            raise ValueError("provider and quota_period must be non-empty")
+        if daily_limit < 1:
+            raise ValueError("daily_limit must be positive")
+        _require_aware(now)
+        try:
+            with self._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+                row = connection.execute(
+                    """
+                    SELECT request_count, daily_limit
+                    FROM provider_usage
+                    WHERE provider = ? AND quota_period = ?
+                    """,
+                    (provider, quota_period),
+                ).fetchone()
+                current_count = row[0] if row else 0
+                if current_count >= daily_limit:
+                    return False
+                new_count = current_count + 1
+                connection.execute(
+                    """
+                    INSERT INTO provider_usage (
+                        provider, quota_period, request_count, daily_limit, updated_at
+                    ) VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(provider, quota_period) DO UPDATE SET
+                        request_count=excluded.request_count,
+                        daily_limit=excluded.daily_limit,
+                        updated_at=excluded.updated_at
+                    """,
+                    (provider, quota_period, new_count, daily_limit, now.isoformat()),
+                )
+                return True
+        except sqlite3.Error as exc:
+            raise HistoryStoreError("could not reserve provider request") from exc
+
+    def get_provider_usage(self, provider: str, quota_period: str) -> ProviderUsage | None:
+        try:
+            with self._connect() as connection:
+                row = connection.execute(
+                    """
+                    SELECT provider, quota_period, request_count, daily_limit, updated_at
+                    FROM provider_usage
+                    WHERE provider = ? AND quota_period = ?
+                    """,
+                    (provider, quota_period),
+                ).fetchone()
+        except sqlite3.Error as exc:
+            raise HistoryStoreError("could not load provider usage") from exc
+        if row is None:
+            return None
+        try:
+            return ProviderUsage(
+                provider=row[0],
+                quota_period=row[1],
+                request_count=row[2],
+                daily_limit=row[3],
+                updated_at=datetime.fromisoformat(row[4]),
+            )
+        except (TypeError, ValueError, IndexError) as exc:
+            raise HistoryStoreError("stored provider usage is malformed") from exc
+
+    @property
+    def schema_version(self) -> int:
+        try:
+            with self._connect() as connection:
+                row = connection.execute("SELECT version FROM schema_version").fetchone()
+        except sqlite3.Error as exc:
+            raise HistoryStoreError("could not load schema version") from exc
+        if row is None:
+            raise HistoryStoreError("schema version is missing")
+        return int(row[0])
+
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self._path)
         connection.row_factory = sqlite3.Row
@@ -395,8 +495,46 @@ class SQLiteHistoryStore:
     def _initialize(self) -> None:
         try:
             with self._connect() as connection:
-                connection.executescript(
-                    """
+                connection.execute(
+                    "CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL)"
+                )
+                self._create_base_schema(connection)
+                row = connection.execute("SELECT version FROM schema_version").fetchone()
+                if row is None:
+                    # Databases created before schema versioning already have
+                    # the base schema. Mark them as version 1, then migrate.
+                    connection.execute("INSERT INTO schema_version (version) VALUES (1)")
+                    version = 1
+                else:
+                    version = int(row[0])
+                if version > CURRENT_SCHEMA_VERSION:
+                    raise HistoryStoreError(
+                        f"database schema version {version} is newer than supported version "
+                        f"{CURRENT_SCHEMA_VERSION}"
+                    )
+                if version < 2:
+                    connection.execute(
+                        """
+                        CREATE TABLE IF NOT EXISTS provider_usage (
+                            provider TEXT NOT NULL,
+                            quota_period TEXT NOT NULL,
+                            request_count INTEGER NOT NULL CHECK (request_count >= 0),
+                            daily_limit INTEGER NOT NULL CHECK (daily_limit > 0),
+                            updated_at TEXT NOT NULL,
+                            PRIMARY KEY (provider, quota_period)
+                        )
+                        """
+                    )
+                    connection.execute("UPDATE schema_version SET version = 2")
+        except HistoryStoreError:
+            raise
+        except sqlite3.Error as exc:
+            raise HistoryStoreError("could not initialize history store") from exc
+
+    @staticmethod
+    def _create_base_schema(connection: sqlite3.Connection) -> None:
+        connection.executescript(
+            """
                     CREATE TABLE IF NOT EXISTS history_series (
                         symbol TEXT NOT NULL,
                         source TEXT NOT NULL,
@@ -463,11 +601,14 @@ class SQLiteHistoryStore:
                         owner TEXT NOT NULL,
                         lease_until TEXT NOT NULL
                     );
-                    """
-                )
-        except sqlite3.Error as exc:
-            raise HistoryStoreError("could not initialize history store") from exc
+            """
+        )
 
 
 def _parse_datetime(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value) if value else None
+
+
+def _require_aware(value: datetime) -> None:
+    if value.tzinfo is None or value.utcoffset() is None:
+        raise ValueError("datetime must be timezone-aware")
