@@ -6,6 +6,7 @@ from pathlib import Path
 from stock_agent.alpha_vantage import AlphaVantageRateLimitError
 from stock_agent.history import HistoricalBar, HistoricalSeries
 from stock_agent.history_store import SQLiteHistoryStore
+from stock_agent.quota import ProviderQuotaPolicy
 from stock_agent.scan_planner import RotatingScanPlanner
 from stock_agent.scan_runner import ScanAlreadyRunning, ScanRunner
 from stock_agent.universe import UniverseCriteria, UniverseMember, build_candidate_universe
@@ -82,6 +83,8 @@ class ScanRunnerTests(unittest.TestCase):
             self.assertEqual(result.refreshed_symbols, ("AAPL",))
             self.assertEqual(result.deferred_symbols, ("NVDA",))
             self.assertEqual(result.failures[0].classification, "rate_limit")
+            usage = store.get_provider_usage("alpha_vantage", "2026-12-14")
+            self.assertEqual(usage.request_count, 2)
 
     def test_stale_provider_data_is_not_saved_as_success(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -101,6 +104,27 @@ class ScanRunnerTests(unittest.TestCase):
 
             with self.assertRaises(ScanAlreadyRunning):
                 runner.run(make_plan(["AAPL"]))
+
+    def test_persistent_quota_blocks_second_run_on_same_period(self):
+        with tempfile.TemporaryDirectory() as directory:
+            provider = FakeProvider()
+            store = SQLiteHistoryStore(Path(directory) / "history.db")
+            runner = ScanRunner(
+                provider,
+                store,
+                max_daily_requests=2,
+                quota_policy=ProviderQuotaPolicy(daily_limit=1),
+                clock=lambda: NOW,
+            )
+            plan = make_plan(["AAPL", "MSFT"])
+
+            first = runner.run(plan)
+            second = runner.run(plan)
+
+            self.assertEqual(first.refreshed_symbols, ("AAPL",))
+            self.assertEqual(second.provider_request_count, 0)
+            self.assertEqual(second.deferred_symbols, ("MSFT",))
+            self.assertEqual(provider.calls, ["AAPL"])
 
 
 if __name__ == "__main__":

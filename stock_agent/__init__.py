@@ -54,7 +54,13 @@ from .universe import (
     UniverseSnapshot,
     build_candidate_universe,
 )
-from .history_store import HistoryStoreError, SQLiteHistoryStore, ScanState
+from .history_store import HistoryStoreError, ProviderUsage, SQLiteHistoryStore, ScanState
+from .quota import (
+    DEFAULT_ALPHA_VANTAGE_DAILY_LIMIT,
+    DEFAULT_QUOTA_TIMEZONE,
+    ProviderQuotaPolicy,
+    QuotaConfigError,
+)
 from .scan_planner import RotatingScanPlanner, ScanPlan, ScanPlannerError
 from .scan_runner import (
     ScanAlreadyRunning,
@@ -109,6 +115,7 @@ __all__ = [
     "UniverseSnapshot",
     "build_candidate_universe",
     "HistoryStoreError",
+    "ProviderUsage",
     "SQLiteHistoryStore",
     "ScanState",
     "RotatingScanPlanner",
@@ -122,4 +129,8 @@ __all__ = [
     "CuratedWatchlist",
     "WatchlistConfigError",
     "load_curated_watchlist",
+    "DEFAULT_ALPHA_VANTAGE_DAILY_LIMIT",
+    "DEFAULT_QUOTA_TIMEZONE",
+    "ProviderQuotaPolicy",
+    "QuotaConfigError",
 ]
