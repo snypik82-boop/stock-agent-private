@@ -54,6 +54,8 @@ from .universe import (
     UniverseSnapshot,
     build_candidate_universe,
 )
+from .history_store import HistoryStoreError, SQLiteHistoryStore
+from .scan_planner import RotatingScanPlanner, ScanPlan, ScanPlannerError
 
 __all__ = [
     "Candle",
@@ -98,4 +100,9 @@ __all__ = [
     "UniverseMember",
     "UniverseSnapshot",
     "build_candidate_universe",
+    "HistoryStoreError",
+    "SQLiteHistoryStore",
+    "RotatingScanPlanner",
+    "ScanPlan",
+    "ScanPlannerError",
 ]

@@ -100,6 +100,21 @@ The package does not fabricate a complete market listing or liquidity values.
 An empty input produces an empty snapshot with caveats, so callers must connect
 an authoritative listing source before requesting broad-market recommendations.
 
+## Persistent history and rotating scans
+
+`SQLiteHistoryStore` persists normalized bars and provenance without storing API
+keys or raw provider responses. It supports atomic series replacement, filtered
+loads, and loading only the symbols already present locally. This store should
+be used by scheduled runs because the Alpha Vantage client cache is process
+local.
+
+`RotatingScanPlanner` turns a universe snapshot into deterministic business-day
+batches. With 50 symbols and a 20-request daily budget, it produces three
+sector-distributed batches of 17, 17, and 16 symbols. Weekends produce an empty
+plan and do not consume quota. The planner only schedules work; a future runner
+must fetch each batch, save successful series to `SQLiteHistoryStore`, and let
+the signal layer reject data outside its freshness window.
+
 Run the tests with:
 
 ```sh
